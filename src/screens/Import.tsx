@@ -380,8 +380,11 @@ function ReviewStep({ doc, review, categories, onConfirm, onCancel, cancelLabel 
   });
   const [error, setError] = useState<string | null>(null);
   const fresh = review.filter((r) => r.status === 'new');
+  // parcelas de compra já considerada à vista: entram desconsideradas, sem pedir nada (só informativo)
+  const avistaSkipped = fresh.filter((r) => r.avista === 'skip');
+  const toReview = fresh.filter((r) => r.avista !== 'skip');
   // a lista "precisa escolher" é fixada ao abrir, para os itens não pularem de seção enquanto o usuário escolhe
-  const askIndexes = useMemo(() => new Set(fresh.filter((r) => !resolveCategory(review, new Map(), r.index)).map((r) => r.index)), [review]);
+  const askIndexes = useMemo(() => new Set(toReview.filter((r) => !resolveCategory(review, new Map(), r.index)).map((r) => r.index)), [review]);
   const amountOf = (r: ReviewItem) => shareOf(reviewAmount(r, avista), r.share);
   // estorno ou IOF ligado a uma compra rateada segue o rateio dela, na mesma proporção
   const allocOf = (r: ReviewItem, depth = 0): AllocationPart[] | undefined => {
@@ -392,9 +395,9 @@ function ReviewStep({ doc, review, categories, onConfirm, onCancel, cancelLabel 
     }
     return undefined;
   };
-  const pending = fresh.filter((r) => !resolveCategory(review, choices, r.index) && !allocOf(r));
+  const pending = toReview.filter((r) => !resolveCategory(review, choices, r.index) && !allocOf(r));
   const failedChecks = doc.checks.filter((c) => c.expected !== c.found);
-  const total = fresh.reduce((s, r) => s + r.item.amount, 0);
+  const total = toReview.reduce((s, r) => s + r.item.amount, 0);
 
   const choose = (r: ReviewItem, categoryId: string) => {
     setChoices((prev) => {
@@ -486,8 +489,8 @@ function ReviewStep({ doc, review, categories, onConfirm, onCancel, cancelLabel 
     );
   };
 
-  const ask = fresh.filter((r) => askIndexes.has(r.index));
-  const auto = fresh.filter((r) => !askIndexes.has(r.index));
+  const ask = toReview.filter((r) => askIndexes.has(r.index));
+  const auto = toReview.filter((r) => !askIndexes.has(r.index));
   const others = (['closed-month', 'duplicate', 'not-mine', 'before-start', 'ignored'] as const)
     .map((s) => ({ status: s, items: review.filter((r) => r.status === s) }))
     .filter((g) => g.items.length);
@@ -554,6 +557,12 @@ function ReviewStep({ doc, review, categories, onConfirm, onCancel, cancelLabel 
           <p className="muted small">Confira e troque a categoria se precisar.</p>
           <div className="card tx-list">{auto.map((r) => row(r, true))}</div>
         </section>
+      )}
+      {avistaSkipped.length > 0 && (
+        <details className="card details">
+          <summary>Parcelas de compras já consideradas à vista, não contam ({avistaSkipped.length})</summary>
+          <div className="tx-list">{avistaSkipped.map((r) => row(r, false))}</div>
+        </details>
       )}
       {others.map((g) => (
         <details key={g.status} className="card details">

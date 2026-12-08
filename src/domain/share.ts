@@ -44,7 +44,17 @@ export function describeShare(share: Share, format: (c: Cents) => string): strin
   }
 }
 
-/** Mesma compra parcelada: mesmo estabelecimento, mesmo valor, mesmo cartão e mesmo total de parcelas. */
+/**
+ * Diferença aceita entre parcelas da mesma compra, em centavos. Na divisão do total, o banco joga os
+ * centavos que sobram na 1ª ou na última parcela (ex.: R$ 100,00 em 3x = 33,34 + 33,33 + 33,33); a sobra
+ * é sempre menor que o nº de parcelas, em centavos.
+ */
+export const installmentTolerance = (totalParcelas: number): Cents => Math.max(1, totalParcelas);
+
+/**
+ * Mesma compra parcelada: mesmo estabelecimento, mesmo cartão, mesmo total de parcelas e mesmo valor
+ * por parcela (aceitando a diferença de arredondamento da 1ª ou da última).
+ */
 export function sameInstallmentPurchase(
   a: Pick<Transaction, 'matchKey' | 'amount' | 'cardLast4' | 'installment' | 'source'>,
   b: Pick<Transaction, 'matchKey' | 'amount' | 'cardLast4' | 'installment' | 'source'>,
@@ -52,7 +62,8 @@ export function sameInstallmentPurchase(
   if (!a.installment || !b.installment || !a.matchKey || a.matchKey !== b.matchKey) return false;
   const [, ta] = a.installment.split('/');
   const [, tb] = b.installment.split('/');
-  return ta === tb && a.amount === b.amount && (a.cardLast4 ?? '') === (b.cardLast4 ?? '') && a.source === b.source;
+  return ta === tb && Math.abs(a.amount - b.amount) <= installmentTolerance(Number(ta))
+    && (a.cardLast4 ?? '') === (b.cardLast4 ?? '') && a.source === b.source;
 }
 
 export const installmentNumber = (installment: string | undefined): number => Number(installment?.split('/')[0] ?? 0);

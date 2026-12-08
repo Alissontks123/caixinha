@@ -167,6 +167,43 @@ describe('revisão da importação', () => {
     expect(r[2].askInstallment).toBe(true); // nova (mesmo sendo do meio): pergunta
   });
 
+  it('parcela de compra já à vista não pede nada: herda a categoria da compra', () => {
+    const card = { last4: '1111', holder: 'A' };
+    const known: Transaction[] = [
+      { id: 'k1', date: '2026-09-05', month: '2026-09', description: 'LOJA X - Parcela 1/3', amount: 9000, categoryId: 'via',
+        source: 'fatura-c6', createdAt: 0, matchKey: matchKeyOf('LOJA X'), cardLast4: '1111', installment: '1/3', avista: 'total' },
+    ];
+    // a loja é "ask" (sem regra): antes, a parcela 2/3 vinha zerada e pedindo categoria
+    const d = doc([item({ description: 'LOJA X - Parcela 2/3', matchText: 'LOJA X', amount: 9000, card, installment: { n: 2, total: 3 } })]);
+    const r = prepareReview(d, ctx({ transactions: known }));
+    expect(r[0].avista).toBe('skip');
+    expect(r[0].categoryId).toBe('via');
+    expect(resolveCategory(r, new Map(), 0)).toBe('via');
+  });
+
+  it('arredondamento: 1ª ou última parcela com centavos de diferença é a mesma compra', () => {
+    const card = { last4: '1111', holder: 'A' };
+    // R$ 100,00 em 3x: 33,34 (1ª) + 33,33 + 33,33; e R$ 200,00 em 3x: 66,66 + 66,66 + 66,68 (última)
+    const known: Transaction[] = [
+      { id: 'k1', date: '2026-09-05', month: '2026-09', description: 'LOJA X - Parcela 1/3', amount: 3334, categoryId: 'ali',
+        source: 'fatura-c6', createdAt: 0, matchKey: matchKeyOf('LOJA X'), cardLast4: '1111', installment: '1/3', avista: 'total' },
+      { id: 'k2', date: '2026-09-05', month: '2026-10', description: 'LOJA Y - Parcela 2/3', amount: 6666, categoryId: 'ali',
+        source: 'fatura-c6', createdAt: 0, matchKey: matchKeyOf('LOJA Y'), cardLast4: '1111', installment: '2/3', avista: 'skip' },
+    ];
+    const d = doc([
+      item({ description: 'LOJA X - Parcela 2/3', matchText: 'LOJA X', amount: 3333, card, installment: { n: 2, total: 3 } }),
+      item({ description: 'LOJA Y - Parcela 3/3', matchText: 'LOJA Y', amount: 6668, card, installment: { n: 3, total: 3 } }),
+      item({ description: 'LOJA X - Parcela 2/3', matchText: 'LOJA X', amount: 3400, card, installment: { n: 2, total: 3 } }),
+    ]);
+    const r = prepareReview(d, ctx({ transactions: known }));
+    expect(r[0].avista).toBe('skip');
+    expect(r[0].askInstallment).toBeFalsy();
+    expect(r[1].avista).toBe('skip');
+    expect(r[1].askInstallment).toBeFalsy();
+    expect(r[2].avista).toBeUndefined(); // R$ 0,66 de diferença: outra compra da mesma loja
+    expect(r[2].askInstallment).toBe(true);
+  });
+
   it('repetidos: mesmo item do PDF ou parecido com lançamento manual (nome, valor e até 3 dias)', () => {
     const manual: Transaction[] = [
       { id: 'm1', date: '2026-10-08', month: '2026-10', description: 'Padaria Central', amount: 3500, categoryId: 'ali', source: 'manual', createdAt: 0 },

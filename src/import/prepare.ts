@@ -229,7 +229,11 @@ export function prepareReview(doc: ParsedDocument, ctx: PrepareContext): ReviewI
     const known = ctx.transactions.filter((t) => sameInstallmentPurchase(me, t));
     if (known.length === 0) r.askInstallment = true;
     else if (known.some((t) => t.avista)) {
+      // já resolvida antes: entra desconsiderada, com a categoria da compra, sem pedir nada de novo
+      const original = known.find((t) => t.avista === 'total') ?? known.find((t) => t.avista)!;
       r.avista = 'skip';
+      r.categoryId = original.categoryId;
+      r.allocation = undefined;
       r.reason = [r.reason, 'compra já considerada à vista (esta parcela não conta)'].filter(Boolean).join(' · ');
     }
   }
